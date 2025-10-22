@@ -5,6 +5,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Canvas Paint Pro</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
         :root {
             --primary-color: #4285f4;
@@ -615,6 +616,7 @@
                     <div class="separator"></div>
                     <button id="btnExportPNG">Exportar PNG</button>
                     <button id="btnExportJPG">Exportar JPG</button>
+                    <button id="btnImportImage">Importar Imagen...</button>
                     <button id="btnExportSVG">Exportar SVG</button>
                     <div class="separator"></div>
                     <button id="btnCanvasSize">Tamaño del lienzo...</button>
@@ -913,6 +915,21 @@
         </div>
     </div>
 
+    <!-- Agregar al menú principal -->
+    <div class="menu-item">
+        <span>Efectos</span>
+        <div class="dropdown-content">
+            <button onclick="applyFilter('grayscale')">Escala de grises</button>
+            <button onclick="applyFilter('invert')">Invertir colores</button>
+            <button onclick="applyFilter('blur')">Desenfoque</button>
+            <button onclick="applyFilter('sepia')">Sepia</button>
+            <div class="separator"></div>
+            <button onclick="rotateActiveLayer(90)">Rotar 90° CW</button>
+            <button onclick="rotateActiveLayer(-90)">Rotar 90° CCW</button>
+            <button onclick="flipActiveLayer('horizontal')">Voltear horizontal</button>
+            <button onclick="flipActiveLayer('vertical')">Voltear vertical</button>
+        </div>
+    </div>
     <input type="file" id="imageLoader" style="display: none" accept="image/*" />
 
     <script>
@@ -3422,202 +3439,340 @@
         }
 
         function selectAll() {
-    saveState();
-    app.layers[app.activeLayerIndex].shapes.forEach(shape => {
-        shape.selected = true;
-    });
-    redrawCanvas();
-}
-
-function deleteSelectedShapes() {
-    const selectedShapes = app.layers[app.activeLayerIndex].shapes.filter(shape => shape.selected);
-    if (selectedShapes.length > 0) {
-        saveState();
-        app.layers[app.activeLayerIndex].shapes = app.layers[app.activeLayerIndex].shapes.filter(shape => !shape.selected);
-        redrawCanvas();
-    }
-}
-
-function copySelection() {
-    const selectedShapes = app.layers[app.activeLayerIndex].shapes.filter(shape => shape.selected);
-    if (selectedShapes.length > 0) {
-        app.clipboard = JSON.parse(JSON.stringify(selectedShapes));
-    }
-}
-
-function cutSelection() {
-    copySelection();
-    deleteSelectedShapes();
-}
-
-function pasteSelection() {
-    if (app.clipboard && app.clipboard.length > 0) {
-        saveState();
-        // Clonar objetos y desplazarlos ligeramente para distinguirlos
-        const pastedShapes = JSON.parse(JSON.stringify(app.clipboard));
-        pastedShapes.forEach(shape => {
-            shape.selected = true;
-            // Desplazar 10px para distinguir del original
-            moveShape(shape, 10, 10);
-        });
-        
-        app.layers[app.activeLayerIndex].shapes.push(...pastedShapes);
-        redrawCanvas();
-    }
-}
-
-function cancelCurrentAction() {
-    // Cancelar cualquier acción en curso
-    if (app.isDrawing || app.isMoving || app.isResizing || app.isRotating) {
-        app.isDrawing = false;
-        app.isMoving = false;
-        app.isResizing = false;
-        app.isRotating = false;
-        app.selectedShape = null;
-        canvas.style.cursor = 'crosshair';
-        redrawCanvas();
-    }
-    
-    // Deseleccionar todas las formas
-    app.layers.forEach(layer => {
-        layer.shapes.forEach(shape => shape.selected = false);
-    });
-    redrawCanvas();
-}
-
-document.getElementById('imageLoader').addEventListener('change', handleImageUpload);
-
-function handleImageUpload(e) {
-    const file = e.target.files[0];
-    if (!file) return;
-    
-    const reader = new FileReader();
-    reader.onload = function(event) {
-        const img = new Image();
-        img.onload = function() {
             saveState();
-            
-            const aspectRatio = img.width / img.height;
-            let width = Math.min(app.canvasWidth * 0.8, img.width);
-            let height = width / aspectRatio;
-            
-            const imageShape = {
-                type: 'imagen',
-                x: (app.canvasWidth - width) / 2,
-                y: (app.canvasHeight - height) / 2,
-                width: width,
-                height: height,
-                src: img.src,
-                selected: false,
-                rotation: 0
-            };
-            
-            app.layers[app.activeLayerIndex].shapes.push(imageShape);
+            app.layers[app.activeLayerIndex].shapes.forEach(shape => {
+                shape.selected = true;
+            });
             redrawCanvas();
-        };
-        img.src = event.target.result;
-    };
-    reader.readAsDataURL(file);
-    e.target.value = ''; // Para permitir cargar la misma imagen varias veces
-}
-
-function createGuide(isHorizontal, position) {
-    const guideId = Date.now().toString();
-    const guide = {
-        id: guideId,
-        isHorizontal: isHorizontal,
-        position: position,
-        color: '#00a8ff'
-    };
-    
-    if (!app.guides) app.guides = [];
-    app.guides.push(guide);
-    
-    drawGuides();
-    
-    return guide;
-}
-
-function drawGuides() {
-    // Limpiar guías anteriores
-    const oldGuides = document.querySelectorAll('.canvas-guide');
-    oldGuides.forEach(guide => guide.remove());
-    
-    if (!app.guides || !app.showRulers) return;
-    
-    app.guides.forEach(guide => {
-        const guideElement = document.createElement('div');
-        guideElement.className = 'canvas-guide';
-        guideElement.dataset.id = guide.id;
-        
-        if (guide.isHorizontal) {
-            guideElement.style.width = '100%';
-            guideElement.style.height = '1px';
-            guideElement.style.top = (guide.position * app.zoomFactor) + 'px';
-            guideElement.style.left = '0';
-        } else {
-            guideElement.style.width = '1px';
-            guideElement.style.height = '100%';
-            guideElement.style.left = (guide.position * app.zoomFactor) + 'px';
-            guideElement.style.top = '0';
         }
-        
-        guideElement.style.backgroundColor = guide.color;
-        guideElement.style.position = 'absolute';
-        guideElement.style.zIndex = '3';
-        guideElement.style.pointerEvents = 'none';
-        
-        canvasContainer.appendChild(guideElement);
-    });
-}
 
-function applyFilter(filterType) {
-    saveState();
-    
-    const layer = app.layers[app.activeLayerIndex];
-    const ctx = layer.canvas.getContext('2d');
-    const imageData = ctx.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
-    
-    switch (filterType) {
-        case 'grayscale':
-            applyGrayscaleFilter(imageData);
-            break;
-        case 'invert':
-            applyInvertFilter(imageData);
-            break;
-        case 'blur':
-            applyBlurFilter(imageData);
-            break;
-        case 'sepia':
-            applySepiaFilter(imageData);
-            break;
-    }
-    
-    ctx.putImageData(imageData, 0, 0);
-    redrawCanvas();
-}
+        function deleteSelectedShapes() {
+            const selectedShapes = app.layers[app.activeLayerIndex].shapes.filter(shape => shape.selected);
+            if (selectedShapes.length > 0) {
+                saveState();
+                app.layers[app.activeLayerIndex].shapes = app.layers[app.activeLayerIndex].shapes.filter(shape => !shape.selected);
+                redrawCanvas();
+            }
+        }
 
-function applyGrayscaleFilter(imageData) {
-    const data = imageData.data;
-    for (let i = 0; i < data.length; i += 4) {
-        const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
-        data[i] = avg;     // R
-        data[i + 1] = avg; // G
-        data[i + 2] = avg; // B
-    }
-}
+        function copySelection() {
+            const selectedShapes = app.layers[app.activeLayerIndex].shapes.filter(shape => shape.selected);
+            if (selectedShapes.length > 0) {
+                app.clipboard = JSON.parse(JSON.stringify(selectedShapes));
+            }
+        }
 
-function applyInvertFilter(imageData) {
-    const data = imageData.data;
-    for (let i = 0; i < data.length; i += 4) {
-        data[i] = 255 - data[i];         // R
-        data[i + 1] = 255 - data[i + 1]; // G
-        data[i + 2] = 255 - data[i + 2]; // B
-    }
-}
+        function cutSelection() {
+            copySelection();
+            deleteSelectedShapes();
+        }
 
-// Implementar los filtros faltantes...
-        
+        function pasteSelection() {
+            if (app.clipboard && app.clipboard.length > 0) {
+                saveState();
+                // Clonar objetos y desplazarlos ligeramente para distinguirlos
+                const pastedShapes = JSON.parse(JSON.stringify(app.clipboard));
+                pastedShapes.forEach(shape => {
+                    shape.selected = true;
+                    // Desplazar 10px para distinguir del original
+                    moveShape(shape, 10, 10);
+                });
+
+                app.layers[app.activeLayerIndex].shapes.push(...pastedShapes);
+                redrawCanvas();
+            }
+        }
+
+        function cancelCurrentAction() {
+            // Cancelar cualquier acción en curso
+            if (app.isDrawing || app.isMoving || app.isResizing || app.isRotating) {
+                app.isDrawing = false;
+                app.isMoving = false;
+                app.isResizing = false;
+                app.isRotating = false;
+                app.selectedShape = null;
+                canvas.style.cursor = 'crosshair';
+                redrawCanvas();
+            }
+
+            // Deseleccionar todas las formas
+            app.layers.forEach(layer => {
+                layer.shapes.forEach(shape => shape.selected = false);
+            });
+            redrawCanvas();
+        }
+
+        document.getElementById('imageLoader').addEventListener('change', handleImageUpload);
+
+        function handleImageUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function (event) {
+                const img = new Image();
+                img.onload = function () {
+                    saveState();
+
+                    const aspectRatio = img.width / img.height;
+                    let width = Math.min(app.canvasWidth * 0.8, img.width);
+                    let height = width / aspectRatio;
+
+                    const imageShape = {
+                        type: 'imagen',
+                        x: (app.canvasWidth - width) / 2,
+                        y: (app.canvasHeight - height) / 2,
+                        width: width,
+                        height: height,
+                        src: img.src,
+                        selected: false,
+                        rotation: 0
+                    };
+
+                    app.layers[app.activeLayerIndex].shapes.push(imageShape);
+                    redrawCanvas();
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+            e.target.value = ''; // Para permitir cargar la misma imagen varias veces
+        }
+
+        function createGuide(isHorizontal, position) {
+            const guideId = Date.now().toString();
+            const guide = {
+                id: guideId,
+                isHorizontal: isHorizontal,
+                position: position,
+                color: '#00a8ff'
+            };
+
+            if (!app.guides) app.guides = [];
+            app.guides.push(guide);
+
+            drawGuides();
+
+            return guide;
+        }
+
+        function drawGuides() {
+            // Limpiar guías anteriores
+            const oldGuides = document.querySelectorAll('.canvas-guide');
+            oldGuides.forEach(guide => guide.remove());
+
+            if (!app.guides || !app.showRulers) return;
+
+            app.guides.forEach(guide => {
+                const guideElement = document.createElement('div');
+                guideElement.className = 'canvas-guide';
+                guideElement.dataset.id = guide.id;
+
+                if (guide.isHorizontal) {
+                    guideElement.style.width = '100%';
+                    guideElement.style.height = '1px';
+                    guideElement.style.top = (guide.position * app.zoomFactor) + 'px';
+                    guideElement.style.left = '0';
+                } else {
+                    guideElement.style.width = '1px';
+                    guideElement.style.height = '100%';
+                    guideElement.style.left = (guide.position * app.zoomFactor) + 'px';
+                    guideElement.style.top = '0';
+                }
+
+                guideElement.style.backgroundColor = guide.color;
+                guideElement.style.position = 'absolute';
+                guideElement.style.zIndex = '3';
+                guideElement.style.pointerEvents = 'none';
+
+                canvasContainer.appendChild(guideElement);
+            });
+        }
+
+        function applyFilter(filterType) {
+            saveState();
+
+            const layer = app.layers[app.activeLayerIndex];
+            const ctx = layer.canvas.getContext('2d');
+            const imageData = ctx.getImageData(0, 0, layer.canvas.width, layer.canvas.height);
+
+            switch (filterType) {
+                case 'grayscale':
+                    applyGrayscaleFilter(imageData);
+                    break;
+                case 'invert':
+                    applyInvertFilter(imageData);
+                    break;
+                case 'blur':
+                    applyBlurFilter(imageData);
+                    break;
+                case 'sepia':
+                    applySepiaFilter(imageData);
+                    break;
+            }
+
+            ctx.putImageData(imageData, 0, 0);
+            redrawCanvas();
+        }
+
+        function applyGrayscaleFilter(imageData) {
+            const data = imageData.data;
+            for (let i = 0; i < data.length; i += 4) {
+                const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
+                data[i] = avg;     // R
+                data[i + 1] = avg; // G
+                data[i + 2] = avg; // B
+            }
+        }
+
+        function applyInvertFilter(imageData) {
+            const data = imageData.data;
+            for (let i = 0; i < data.length; i += 4) {
+                data[i] = 255 - data[i];         // R
+                data[i + 1] = 255 - data[i + 1]; // G
+                data[i + 2] = 255 - data[i + 2]; // B
+            }
+        }
+
+        function applyBlurFilter(imageData) {
+            const data = imageData.data;
+            const width = imageData.width;
+            const height = imageData.height;
+            const tempData = new Uint8ClampedArray(data);
+            const radius = 1; // Radio del desenfoque (puedes ajustarlo)
+
+            for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    let r = 0, g = 0, b = 0, a = 0, count = 0;
+
+                    // Recorrer píxeles vecinos
+                    for (let dy = -radius; dy <= radius; dy++) {
+                        for (let dx = -radius; dx <= radius; dx++) {
+                            const nx = x + dx;
+                            const ny = y + dy;
+
+                            if (nx >= 0 && nx < width && ny >= 0 && ny < height) {
+                                const index = (ny * width + nx) * 4;
+                                r += tempData[index];
+                                g += tempData[index + 1];
+                                b += tempData[index + 2];
+                                a += tempData[index + 3];
+                                count++;
+                            }
+                        }
+                    }
+
+                    // Calcular promedio y asignar al píxel actual
+                    const index = (y * width + x) * 4;
+                    data[index] = r / count;
+                    data[index + 1] = g / count;
+                    data[index + 2] = b / count;
+                    data[index + 3] = a / count;
+                }
+            }
+        }
+
+        function applySepiaFilter(imageData) {
+            const data = imageData.data;
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+
+                // Fórmula para efecto sepia
+                data[i] = Math.min(255, (r * 0.393) + (g * 0.769) + (b * 0.189));     // R
+                data[i + 1] = Math.min(255, (r * 0.349) + (g * 0.686) + (b * 0.168)); // G
+                data[i + 2] = Math.min(255, (r * 0.272) + (g * 0.534) + (b * 0.131)); // B
+            }
+        }
+
+        function applyBrightnessFilter(imageData, factor) {
+            // factor: valor entre -100 y 100
+            const adjustment = factor * 2.55; // Convertir de rango -100,100 a -255,255
+            const data = imageData.data;
+
+            for (let i = 0; i < data.length; i += 4) {
+                data[i] = Math.max(0, Math.min(255, data[i] + adjustment));
+                data[i + 1] = Math.max(0, Math.min(255, data[i + 1] + adjustment));
+                data[i + 2] = Math.max(0, Math.min(255, data[i + 2] + adjustment));
+            }
+        }
+
+        function applyContrastFilter(imageData, factor) {
+            // factor: valor entre -100 y 100
+            const factor_ = (259 * (factor + 255)) / (255 * (259 - factor));
+            const data = imageData.data;
+
+            for (let i = 0; i < data.length; i += 4) {
+                data[i] = Math.max(0, Math.min(255, factor_ * (data[i] - 128) + 128));
+                data[i + 1] = Math.max(0, Math.min(255, factor_ * (data[i + 1] - 128) + 128));
+                data[i + 2] = Math.max(0, Math.min(255, factor_ * (data[i + 2] - 128) + 128));
+            }
+        }
+
+        function applyThresholdFilter(imageData, threshold) {
+            // threshold: valor entre 0 y 255
+            const data = imageData.data;
+
+            for (let i = 0; i < data.length; i += 4) {
+                const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
+                const value = avg < threshold ? 0 : 255;
+
+                data[i] = value;     // R
+                data[i + 1] = value; // G
+                data[i + 2] = value; // B
+            }
+        }
+
+        function savePreferences() {
+            const preferences = {
+                gridSize: app.gridSize,
+                gridColor: app.gridColor,
+                showGrid: app.showGrid,
+                showRulers: app.showRulers,
+                defaultCanvasWidth: app.canvasWidth,
+                defaultCanvasHeight: app.canvasHeight,
+                defaultBackground: app.canvasBackground,
+                defaultStrokeColor: app.currentStrokeColor,
+                defaultFillColor: app.currentFillColor,
+                defaultLineWidth: app.currentLineWidth,
+            };
+
+            localStorage.setItem('canvasPaintPreferences', JSON.stringify(preferences));
+        }
+
+        function loadPreferences() {
+            const savedPrefs = localStorage.getItem('canvasPaintPreferences');
+            if (savedPrefs) {
+                const prefs = JSON.parse(savedPrefs);
+
+                app.gridSize = prefs.gridSize || 20;
+                app.gridColor = prefs.gridColor || "rgba(200,200,200,0.5)";
+                app.showGrid = prefs.showGrid !== undefined ? prefs.showGrid : false;
+                app.showRulers = prefs.showRulers !== undefined ? prefs.showRulers : true;
+
+                // Aplicar otras preferencias...
+            }
+        }
+
+
+        // Inicializar la aplicación cuando la ventana se haya cargado
+        window.addEventListener('load', function () {
+            initApp();
+            loadPreferences();
+
+            // Configuración adicional de eventos
+            window.addEventListener('resize', function () {
+                // Ajustar canvas container y reglas al tamaño de la ventana
+                drawRulers();
+            });
+
+            // Evento para el botón de importar imagen
+            document.getElementById('btnImportImage').addEventListener('click', function () {
+                document.getElementById('imageLoader').click();
+            });
+
+            console.log('Canvas Paint Pro inicializado correctamente');
+        });
     </script>
 </body>
 
